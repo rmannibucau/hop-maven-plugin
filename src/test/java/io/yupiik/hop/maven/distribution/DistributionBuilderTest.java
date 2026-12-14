@@ -15,6 +15,7 @@
  */
 package io.yupiik.hop.maven.distribution;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -24,8 +25,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
 import org.eclipse.aether.RepositorySystem;
 import org.eclipse.aether.connector.basic.BasicRepositoryConnectorFactory;
@@ -71,6 +76,144 @@ class DistributionBuilderTest {
         Files.writeString(
                 hopRoot.resolve("hop-run.sh"),
                 "#! /usr/bin/env bash\n\"${_HOP_JAVA}\" ${HOP_OPTIONS} org.apache.hop.run $@");
+    }
+
+    @Test
+    void copiesJarWithNonstandardNameAndSupportsOutputOverride() throws Exception {
+        buildPluginJar("acme");
+        plugins(GROUP + ":acme:" + VERSION);
+        assertTrue(Files.isRegularFile(hopRoot.resolve("plugins/misc/acme/acme-" + VERSION + ".jar")));
+        plugins(GROUP + ":acme:" + VERSION + "?output=plugins/tech/acme.jar");
+        assertTrue(Files.isRegularFile(hopRoot.resolve("plugins/tech/acme.jar")));
+        assertThrows(IOException.class, () -> plugins(GROUP + ":acme:" + VERSION + "?output=../outside.jar"));
+    }
+
+    @Test
+    void copiesOpaqueZipUnlessInlineExtractionIsRequested() throws Exception {
+        final var artifact = "hop-tech-assets";
+        pluginZip(artifact, Map.of("./config/sample.txt", "sample"));
+        final var gav = zipCoordinate(artifact);
+        plugins(gav, gav + "?output=lib/assets.zip");
+        assertTrue(Files.isRegularFile(
+                hopRoot.resolve("plugins/tech/" + artifact + "/" + artifact + "-" + VERSION + ".zip")));
+        assertTrue(Files.isRegularFile(hopRoot.resolve("lib/assets.zip")));
+        assertFalse(Files.exists(hopRoot.resolve("config/sample.txt")));
+        plugins(gav + "?extract=inline", GROUP + ":hop-lib-fake:" + VERSION + "?extract=inline");
+        assertEquals("sample", Files.readString(hopRoot.resolve("config/sample.txt")));
+        assertEquals("content-hop-lib-fake", Files.readString(hopRoot.resolve("content.txt")));
+    }
+
+    @Test
+    void validatesManifestBeforeInstallingOrReusingFiles() throws Exception {
+        final var folder = "plugins/tech/opentelemetry/light";
+        final var artifact = "hop-tech-opentelemetry-light";
+        final var shared = "lib/core/existing.jar";
+        final var jar = folder + "/light.jar";
+        final var manifest = folder + "/plugin-manifest.json";
+        final var spec =
+                "// Plugin archive manifest\n" + manifest(artifact, folder, Map.of(jar, "light", shared, "old"));
+        pluginZip(artifact, Map.of(jar, "light", shared, "old", manifest, spec));
+        assertThrows(IOException.class, () -> plugins(zipCoordinate(artifact) + "?output=arbitrary.zip"));
+        plugins(zipCoordinate(artifact));
+        assertEquals("light", Files.readString(hopRoot.resolve(jar)));
+        assertEquals(spec, Files.readString(hopRoot.resolve(manifest)));
+        assertEquals("old", Files.readString(hopRoot.resolve(shared)));
+    }
+
+    @Test
+    void rejectsTamperedManifestPayloadAndConflictingDestinations() throws Exception {
+        final var folder = "plugins/tech/acme";
+        final var jar = folder + "/acme.jar";
+        final var manifest = folder + "/plugin-manifest.json";
+        pluginZip("tampered", Map.of(jar, "wrong", manifest, manifest("tampered", folder, Map.of(jar, "right"))));
+        assertTrue(assertThrows(IOException.class, () -> plugins(zipCoordinate("tampered")))
+                .getMessage()
+                .contains("SHA-256"));
+        assertFalse(Files.exists(hopRoot.resolve(folder)));
+        pluginZip("collision", Map.of(jar, "acme", "lib/core/existing.jar", "different"));
+        assertThrows(IOException.class, () -> plugins(zipCoordinate("collision") + "?extract=inline"));
+        assertFalse(Files.exists(hopRoot.resolve(folder)));
+        assertEquals("old", Files.readString(hopRoot.resolve("lib/core/existing.jar")));
+    }
+
+    @Test
+    void rejectsUnsafeInlineArchivePaths() throws Exception {
+        pluginZip("unsafe", Map.of("../outside.txt", "outside", "valid.txt", "inside"));
+        assertThrows(IOException.class, () -> plugins(zipCoordinate("unsafe") + "?extract=inline"));
+        assertFalse(Files.exists(tmp.resolve("outside.txt")));
+        assertFalse(Files.exists(hopRoot.resolve("valid.txt")));
+    }
+
+    @Test
+    void checksCatalogConflictsBeforeResolvingArtifacts() throws Exception {
+        final var marketplace = hopRoot.resolve("plugins/misc/marketplace");
+        Files.createDirectories(marketplace);
+        zip(
+                marketplace.resolve("hop-misc-marketplace-1.jar"),
+                Map.of("org/apache/hop/marketplace/optional-plugins.yaml", """
+                groupId: org.apache.hop
+                plugins:
+                  - artifactId: hop-tech-opentelemetry-light
+                    exclusiveGroup: org.apache.hop:opentelemetry
+                    installPath: plugins/tech/opentelemetry/light
+                  - artifactId: hop-tech-opentelemetry-full
+                    exclusiveGroup: org.apache.hop:opentelemetry
+                    installPath: plugins/tech/opentelemetry/full
+                """));
+        final var light = zipCoordinate("hop-tech-opentelemetry-light");
+        final var full = zipCoordinate("hop-tech-opentelemetry-full");
+        assertTrue(assertThrows(IOException.class, () -> plugins(light, full))
+                .getMessage()
+                .contains("selected plugin"));
+        Files.createDirectories(hopRoot.resolve("plugins/tech/opentelemetry/full"));
+        assertTrue(assertThrows(IOException.class, () -> plugins(light))
+                .getMessage()
+                .contains("installed plugin"));
+    }
+
+    private void plugins(final String... coordinates) throws IOException {
+        new DistributionBuilder(resolver, hopRoot, ignored -> {})
+                .enrich(new DistributionBuilder.EnrichmentSpec(
+                        List.of(), List.of(), List.of(), List.of(), List.of(coordinates), List.of(), null, null));
+    }
+
+    private String zipCoordinate(final String artifact) {
+        return GROUP + ":" + artifact + ":zip:" + VERSION;
+    }
+
+    private void pluginZip(final String artifact, final Map<String, String> entries) throws IOException {
+        buildPluginJar(artifact);
+        zip(
+                repoDir.resolve(GROUP.replace('.', '/'))
+                        .resolve(artifact)
+                        .resolve(VERSION)
+                        .resolve(artifact + "-" + VERSION + ".zip"),
+                entries);
+    }
+
+    private void zip(final Path path, final Map<String, String> entries) throws IOException {
+        try (final var out = new ZipOutputStream(Files.newOutputStream(path))) {
+            for (final var entry : entries.entrySet()) {
+                out.putNextEntry(new ZipEntry(entry.getKey()));
+                out.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+    }
+
+    private String manifest(final String artifact, final String folder, final Map<String, String> files)
+            throws Exception {
+        final var entries = new java.util.ArrayList<String>();
+        for (final var file : files.entrySet()) {
+            final var bytes = file.getValue().getBytes(StandardCharsets.UTF_8);
+            final var sha = HexFormat.of()
+                    .formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            entries.add("{\"path\":\"%s\",\"size\":%d,\"sha256\":\"%s\"}".formatted(file.getKey(), bytes.length, sha));
+        }
+        return """
+                {"schema":"hop-plugin-manifest/1","kind":"PLUGIN","groupId":"%s","artifactId":"%s",
+                "version":"%s","folder":"%s","files":[%s]}
+                """.formatted(GROUP, artifact, VERSION, folder, String.join(",", entries));
     }
 
     @Test
@@ -306,7 +449,7 @@ class DistributionBuilderTest {
                 "target escaping the distribution root must fail");
     }
 
-    private void buildPluginJar(final String artifactId) throws Exception {
+    private void buildPluginJar(final String artifactId) throws IOException {
         final var versionedDir =
                 repoDir.resolve(GROUP.replace('.', '/')).resolve(artifactId).resolve(VERSION);
         Files.createDirectories(versionedDir);

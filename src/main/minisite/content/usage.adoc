@@ -335,7 +335,7 @@ For `encrypt` (a typical need when externalizing a configuration), the underlyin
 expects `hop-encrypt.sh <-hop|-server> <password>` and prints `Encrypted <hash>` on success. Keep
 `waitFor=true` (the default) so the exit code and output are captured.
 
-=== Resolving extra transforms/plugins (the "marketplace")
+=== Installing extra transforms and plugins
 
 `build` resolves transform/plugin coordinates through the Maven resolver, so the project must declare
 the repository that hosts them. Hop artifacts live on the ASF releases repository:
@@ -350,9 +350,27 @@ the repository that hosts them. Hop artifacts live on the ASF releases repositor
 </repositories>
 ----
 
-Each installed plugin is written under `hop/plugins/<category>/<artifactId>/` (jar + `lib/` deps and a
-`META-INF/jandex.idx`). Custom transforms usable by name in a pipeline are then registered by Hop at
-run time.
+By default, `<plugins>` copies the artifact into `hop/plugins/<category>/<artifactId>/` and its dependencies into the `lib/` subdirectory.
+Use the coordinate form `groupId:artifactId:zip:version` for a ZIP.
+A ZIP containing a valid Hop `plugin-manifest.json` is installed at the manifest's paths relative to the distro root, with no separate resolution of transitive dependencies.
+A ZIP without a manifest is copied as-is unless you opt in to extraction.
+
+[source,xml]
+----
+<plugins>
+  <plugin>org.apache.hop:hop-tech-opentelemetry-light:zip:${hop.version}</plugin>
+  <plugin>com.example:acme-connector:1.0.0?output=plugins/tech/acme/acme.jar</plugin>
+  <plugin>com.example:hop-assets:zip:1.0.0?extract=inline</plugin>
+</plugins>
+----
+
+`?output=` sets the exact distro-relative filename for a copied JAR or ZIP; dependencies are copied to the `lib/` directory next to that file.
+`?extract=inline` instead merges the specified JAR or ZIP into the distro root at its archive paths, without extracting transitive dependencies.
+The two options cannot be combined, and manifest ZIPs cannot be relocated with `?output=`.
+Inline extraction rejects unsafe paths and refuses to replace existing distro files with different content.
+
+This is build-time installation: Maven resolves the artifacts, and the builder does not start Hop or write Marketplace receipts.
+If the base distribution includes the Marketplace catalog, the builder checks known exclusive groups such as OpenTelemetry Light and Full.
 
 === Javaagent injection
 

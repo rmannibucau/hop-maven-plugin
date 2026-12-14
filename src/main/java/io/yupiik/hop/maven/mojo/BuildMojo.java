@@ -170,8 +170,10 @@ public class BuildMojo extends BaseHopMojo {
     protected List<String> transforms = emptyList();
 
     /**
-     * Marketplace/plugin coordinates resolved from Maven and installed into the distribution
-     * {@code plugins} tree, with the category derived from the artifactId.
+     * Plugin coordinates resolved from Maven. A Hop plugin ZIP with a manifest is extracted into the
+     * distribution at the declared paths. For plain artifacts, append {@code ?output=<relative-file>}
+     * to override the default location, or {@code ?extract=inline} to extract a JAR or ZIP into the
+     * distribution root.
      */
     @Parameter
     protected List<String> plugins = emptyList();
