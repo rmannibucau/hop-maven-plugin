@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -65,8 +66,14 @@ public class DistributionBuilder {
         if (spec.transforms() != null && !spec.transforms().isEmpty()) {
             installPlugins(spec.transforms(), hopRoot.resolve("plugins"), null);
         }
-        if (spec.marketplacePlugins() != null && !spec.marketplacePlugins().isEmpty()) {
-            installPlugins(spec.marketplacePlugins(), hopRoot.resolve("plugins"), null);
+        if (spec.plugins() != null && !spec.plugins().isEmpty()) {
+            final var requests =
+                    spec.plugins().stream().map(PluginRequest::parse).toList();
+            MarketplaceCatalog.check(
+                    hopRoot, requests.stream().map(PluginRequest::coordinates).toList());
+            for (final var request : requests) {
+                installPlugin(request);
+            }
         }
         if (spec.overrides() != null && !spec.overrides().isEmpty()) {
             applyOverrides(spec.overrides());
@@ -184,6 +191,75 @@ public class DistributionBuilder {
             final var pluginJar = findPluginJar(files, parsed);
             final var folder = HopInstaller.installPlugin(pluginsRoot, parsed.artifactId(), pluginJar, files, category);
             info.accept("Deployed plugin " + parsed.coordinates() + " -> " + hopRoot.relativize(folder));
+        }
+    }
+
+    private void installPlugin(final PluginRequest request) throws IOException {
+        final var parsed = request.coordinates();
+        final var output = request.output() == null ? null : PluginArchive.relative(request.output());
+        final var archive = "zip".equals(parsed.type()) || request.inline();
+        final var resolved = archive ? resolver.resolve(parsed) : null;
+        if (archive && PluginArchive.install(resolved, hopRoot, parsed, request.output(), request.inline())) {
+            info.accept("Extracted plugin " + parsed + " into the distribution");
+            return;
+        }
+        final var files = resolver.resolveWithDependencies(parsed);
+        if (files.isEmpty()) {
+            throw new IOException("No file resolved for plugin " + parsed);
+        }
+        final var source = resolved != null ? resolved : findPluginJar(files, parsed);
+        if (output == null) {
+            final var folder =
+                    HopInstaller.installPlugin(hopRoot.resolve("plugins"), parsed.artifactId(), source, files, null);
+            info.accept("Deployed plugin " + parsed + " -> " + hopRoot.relativize(folder));
+        } else {
+            final var copies = new LinkedHashMap<Path, Path>();
+            copies.put(output, source);
+            final var lib = output.resolveSibling("lib");
+            for (final var dependency : files) {
+                if (!source.equals(dependency)) {
+                    final var dest = lib.resolve(dependency.getFileName());
+                    final var prior = copies.putIfAbsent(dest, dependency);
+                    if (prior != null && Files.mismatch(prior, dependency) != -1) {
+                        throw new IOException("Conflicting plugin files for " + dest);
+                    }
+                }
+            }
+            for (final var copy : copies.entrySet()) {
+                for (var parent = copy.getKey().getParent(); parent != null; parent = parent.getParent()) {
+                    if (copies.containsKey(parent)) {
+                        throw new IOException("Plugin output is both a file and directory: " + parent);
+                    }
+                }
+                PluginArchive.checkDestination(hopRoot, copy.getKey(), copy.getValue());
+            }
+            for (final var copy : copies.entrySet()) {
+                PluginArchive.copy(hopRoot, copy.getKey(), copy.getValue());
+            }
+            info.accept("Deployed plugin " + parsed + " -> " + output);
+        }
+    }
+
+    private record PluginRequest(Coordinates coordinates, String output, boolean inline) {
+        static PluginRequest parse(final String value) {
+            final var raw = value.trim();
+            final var option = raw.indexOf('?');
+            if (option < 0) {
+                return new PluginRequest(Coordinates.of(raw), null, false);
+            }
+            final var coordinates = Coordinates.of(raw.substring(0, option));
+            final var suffix = raw.substring(option + 1);
+            if (suffix.equals("extract=inline")) {
+                return new PluginRequest(coordinates, null, true);
+            }
+            final var outputPrefix = "output=";
+            if (suffix.startsWith(outputPrefix) && !suffix.contains("&") && !suffix.contains("?")) {
+                final var output = suffix.substring(outputPrefix.length());
+                if (!output.isBlank()) {
+                    return new PluginRequest(coordinates, output, false);
+                }
+            }
+            throw new IllegalArgumentException("Expected ?output=<relative-file> or ?extract=inline: " + value);
         }
     }
 
@@ -332,7 +408,7 @@ public class DistributionBuilder {
             List<String> libs,
             List<String> javaagents,
             List<String> transforms,
-            List<String> marketplacePlugins,
+            List<String> plugins,
             List<OverrideEntry> overrides,
             Path baseDirectory,
             Customizations customizations) {}

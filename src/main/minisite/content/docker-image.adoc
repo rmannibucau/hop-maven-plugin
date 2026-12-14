@@ -24,7 +24,7 @@ assembles the result under `target/hop-build/hop/`. Concretely the folder looks 
 * `lib/` - the Hop core and bundled libraries, plus any `<libs>` and `<javaagents>` jars injected by the goal,
 * `lib/jdbc/` - the JDBC drivers added through `<drivers>`,
 * `plugins/transforms/` - the transforms (stock and the `<transforms>` added by the goal),
-* `plugins/<category>/` - the marketplace plugins added through `<plugins>`,
+* `plugins/<category>/` - the extra plugins added through `<plugins>` (archive plugins may also add files elsewhere in the Hop home),
 * and the content of your `baseDirectory` (`src/main/hop/distribution` by default).
 
 Jib copies that whole folder into the image at `/opt/hop` with `extraDirectories` and keeps it in a

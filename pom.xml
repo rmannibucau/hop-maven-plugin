@@ -117,6 +117,11 @@
       <artifactId>gson</artifactId>
       <version>${gson.version}</version>
     </dependency>
+    <dependency>
+      <groupId>org.yaml</groupId>
+      <artifactId>snakeyaml</artifactId>
+      <version>2.7</version>
+    </dependency>
     <!-- asciidoc-java: parse the per-artefact documentation .adoc files (enrichmentLocation) to
          extract the enrichments (AsciiDoc attributes + body) and to render the markdown mirrors -->
     <dependency>
