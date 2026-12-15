@@ -216,6 +216,12 @@ The zip is written to `target/<finalName>.zip` and attached to the build by defa
 classifier with `classifier` and disable packaging or attachment with `packageDistribution`/`attach`.
 A later goal in the same reactor can reference it as a distribution.
 
+To use a local Hop client ZIP instead of downloading it, set `versionUrl` to an absolute, hostless `file://` URI, for example `<versionUrl>file:///opt/hop/Apache%20Hop.zip</versionUrl>`.
+Percent-encode spaces as `%20`; query strings and fragments are not supported.
+You can also pass `-Dhop.build.versionUrl=file:///opt/hop/apache-hop-client.zip` on the command line.
+The ZIP is read in place each time, so `cacheDistribution` does not apply to local files.
+For `run`, `encrypt`, `gui`, and `server`, `versionUrl` is only used when there is no explicit `distribution` coordinate and no ZIP built by the current project.
+
 The optional `customizations` block runs last, after drivers/libs/javaagents/transforms/plugins and
 the `baseDirectory` merge: `deletions` remove files matching ant-style relative globs (a matched
 directory is removed recursively, a pattern matching nothing is ignored) and `additions` copy a

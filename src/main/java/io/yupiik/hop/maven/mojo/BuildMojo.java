@@ -69,11 +69,11 @@ public class BuildMojo extends BaseHopMojo {
     protected String hopVersion;
 
     /**
-     * Location of the Hop distribution to enrich. When it contains a {@code /} it is an HTTP(S) URL
-     * with an optional {@code ${hop.version}} placeholder (a {@code ${version}} placeholder is also
-     * accepted when the value is passed raw via {@code -D} on the CLI); otherwise it is a Maven
-     * coordinate ({@code groupId:artifactId:version[:type[:classifier]]}) resolved through the Maven
-     * resolver. The placeholders are replaced with {@link #hopVersion}.
+     * Location of the Hop distribution to enrich: an HTTP(S) URL, an absolute local file URI such as
+     * {@code file:///opt/hop/apache-hop-client.zip}, or a Maven coordinate. Local file URIs cannot
+     * contain a host, query or fragment and are read in place without download caching. The optional
+     * {@code ${hop.version}} placeholder is replaced with {@link #hopVersion}; {@code ${version}} is
+     * also accepted when the value is passed raw via {@code -D} on the CLI.
      * <p>
      * The literal value {@code scratch} (or a blank value) assembles a *scratch* distribution: no
      * client zip is downloaded, unzipped or cached. Only the custom content (drivers, libs,
@@ -224,7 +224,7 @@ public class BuildMojo extends BaseHopMojo {
     private SettingsDecrypter settingsDecrypter;
 
     /**
-     * Whether a distribution downloaded from a URL is cached into the Maven local repository so later
+     * Whether a distribution downloaded over HTTP(S) is cached into the Maven local repository so later
      * runs resolve it without re-downloading. The cache uses the synthetic coordinates
      * {@code io.yupiik.hop.cache:<filename>:zip:<url-hash>:<version>}.
      */
@@ -318,7 +318,7 @@ public class BuildMojo extends BaseHopMojo {
     }
 
     /**
-     * Resolve the distribution zip file (HTTP download or Maven coordinate) into {@code workdir},
+     * Resolve the distribution zip file (local file URI, HTTP download or Maven coordinate),
      * or return {@code null} for a scratch distribution (see {@link #isScratch()}). Subclasses
      * override it to point at a locally built/computed distribution artifact.
      */
@@ -339,9 +339,10 @@ public class BuildMojo extends BaseHopMojo {
     }
 
     private DistributionResolver newResolverForDownload(final Path workdir) throws IOException {
+        final var local = DistributionResolver.isFileUri(versionUrl);
         return new DistributionResolver(
-                newResolver(),
-                downloadSettings(),
+                local ? null : newResolver(),
+                local ? null : downloadSettings(),
                 effectiveVersion(),
                 username,
                 password,

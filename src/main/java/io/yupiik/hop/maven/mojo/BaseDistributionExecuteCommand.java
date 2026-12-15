@@ -390,7 +390,7 @@ public abstract class BaseDistributionExecuteCommand extends BuildMojo {
 
     /**
      * Resolve the distribution zip from the {@link #distribution} coordinate, the current project zip
-     * artifact when blank, or the remote {@code versionUrl} when neither is available.
+     * artifact when blank, or {@code versionUrl} when neither is available.
      */
     @java.lang.Override
     protected Path resolveDistributionZip(final Path workdir) throws IOException {
@@ -404,7 +404,7 @@ public abstract class BaseDistributionExecuteCommand extends BuildMojo {
                 getLog().info("Using locally built distribution " + projectZip);
                 return projectZip;
             }
-            return super.resolveDistributionZip(workdir); // remote versionUrl, logs "Downloading ..."
+            return super.resolveDistributionZip(workdir);
         }
         getLog().info("Using distribution coordinate " + coordinate);
         return newResolver().resolve(io.yupiik.hop.maven.resolve.Coordinates.of(coordinate));

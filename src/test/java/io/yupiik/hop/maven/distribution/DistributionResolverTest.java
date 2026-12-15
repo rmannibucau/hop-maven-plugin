@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
 import io.yupiik.hop.maven.resolve.ArtifactResolver;
+import io.yupiik.hop.maven.resolve.Coordinates;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
@@ -54,6 +56,72 @@ class DistributionResolverTest {
         assertTrue(DistributionResolver.isUrl("https://downloads.apache.org/hop/x.zip"));
         assertTrue(DistributionResolver.isUrl("http://host/x.zip"));
         assertFalse(DistributionResolver.isUrl("org.apache.hop:hop-core:2.19.0"));
+    }
+
+    @Test
+    void readsLocalDistributionInPlaceWithoutCaching() throws Exception {
+        final var zip = Files.writeString(tmp.resolve("Apache Hop 2.19.0.zip"), "first archive");
+        final var location = zip.toUri().toString().replace("2.19.0", "${hop.version}");
+        final var resolver = localFileResolver();
+
+        assertEquals(zip, resolver.resolve(location));
+        Files.delete(zip);
+        Files.writeString(zip, "replacement archive");
+
+        assertEquals(
+                "replacement archive",
+                Files.readString(resolver.resolve(location.replace("${hop.version}", "${version}"))));
+        assertFalse(Files.exists(tmp.resolve("work")));
+    }
+
+    @Test
+    void detectsLocalFilePrefix() {
+        assertTrue(DistributionResolver.isFileUri("file:///hop.zip"));
+        assertFalse(DistributionResolver.isFileUri("file:/hop.zip"));
+        assertFalse(DistributionResolver.isFileUri("file:relative.zip"));
+        assertFalse(DistributionResolver.isFileUri("FILE:///hop.zip"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "file://",
+                "file://remote.invalid/hop.zip",
+                "file:////remote.invalid/hop.zip",
+                "file:///hop.zip?query",
+                "file:///hop.zip#fragment",
+                "file:///invalid%escape.zip"
+            })
+    void rejectsInvalidLocalDistributionUris(final String location) {
+        final var error =
+                assertThrows(IOException.class, () -> localFileResolver().resolve(location));
+        assertTrue(error.getMessage().contains("Invalid local distribution file URI"));
+    }
+
+    @Test
+    void rejectsMissingLocalDistributionAndDirectories() {
+        final var resolver = localFileResolver();
+        for (final var path : List.of(tmp.resolve("missing.zip"), tmp)) {
+            final var error = assertThrows(
+                    IOException.class, () -> resolver.resolve(path.toUri().toString()));
+            assertTrue(error.getMessage().contains("not a readable regular file"));
+        }
+    }
+
+    @Test
+    void resolvesMavenCoordinateWithFileGroupId() throws Exception {
+        final var artifactResolver = newResolver(tmp.resolve("repo"));
+        final var coordinates = Coordinates.of("file:distribution:zip:1.0.0");
+        artifactResolver.install(coordinates, Files.writeString(tmp.resolve("distribution.zip"), "zip-bytes"));
+        final var resolver = new DistributionResolver(
+                artifactResolver, null, null, null, null, null, tmp.resolve("work"), null, null, true, null);
+
+        assertEquals(artifactResolver.resolveLocalOnly(coordinates), resolver.resolve(coordinates.coordinates()));
+    }
+
+    private DistributionResolver localFileResolver() {
+        return new DistributionResolver(
+                null, null, "2.19.0", null, null, null, tmp.resolve("work"), null, null, true, null);
     }
 
     @Test
