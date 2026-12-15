@@ -40,14 +40,10 @@ import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.util.repository.DefaultProxySelector;
 
 /**
- * Resolves the Apache Hop distribution archive (zip) either from an HTTP(S) URL or from a Maven
- * coordinate.
- * <p>
- * A string containing a {@code /} is treated as an HTTP(S) URL, with a {@code ${version}} placeholder
- * interpolated with the configured Hop version and optional Basic/Bearer credentials applied from
- * {@link ServerAuthHeader}. A string without any {@code /} is treated as a Maven coordinate
- * ({@code groupId:artifactId:version[:type[:classifier]]}) and resolved through the Maven resolver.
- * The resolved archive is copied into {@code workdir} for later unpacking.
+ * Resolves the Apache Hop distribution archive (zip) from a local file URI, an HTTP(S) URL, or a
+ * Maven coordinate. Version placeholders are interpolated before resolution. HTTP(S) downloads
+ * may use credentials from {@link ServerAuthHeader} and are staged in {@code workdir} unless
+ * already cached. Local files and Maven artifacts are returned in place for unpacking.
  */
 public class DistributionResolver {
 
@@ -89,24 +85,62 @@ public class DistributionResolver {
     }
 
     /**
-     * @return whether {@code location} should be interpreted as an HTTP(S) URL (contains {@code ://}).
+     * @return whether {@code location} uses URL syntax (contains {@code ://}).
      */
     public static boolean isUrl(final String location) {
         return location != null && location.contains("://");
     }
 
     /**
-     * Resolve the distribution to a local archive file placed under {@link #workdir}.
+     * @return whether {@code location} starts with the supported {@code file://} prefix.
+     */
+    public static boolean isFileUri(final String location) {
+        return location != null && location.startsWith("file://");
+    }
+
+    /**
+     * Resolve the distribution to a local archive file.
      *
-     * @param location a URL (with optional {@code ${version}}) or a Maven coordinate.
-     * @return the path of the downloaded/resolved archive.
+     * @param location a file URI, HTTP(S) URL or Maven coordinate.
+     * @return the path of the resolved archive.
      */
     public Path resolve(final String location) throws IOException {
         final var interpolated = interpolateVersion(location);
+        if (isFileUri(interpolated)) {
+            return resolveFile(interpolated);
+        }
         if (isUrl(interpolated)) {
             return download(interpolated);
         }
         return resolveMaven(interpolated);
+    }
+
+    private Path resolveFile(final String location) throws IOException {
+        final Path path;
+        try {
+            final var uri = URI.create(location);
+            final var uriPath = uri.getPath();
+            if (uriPath == null
+                    || uriPath.startsWith("//")
+                    || uriPath.startsWith("/\\")
+                    || uri.getRawAuthority() != null
+                    || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null) {
+                throw new IllegalArgumentException(
+                        "Expected an absolute local file URI without a host, query or fragment");
+            }
+            path = Path.of(uri);
+            if (!path.isAbsolute()) {
+                throw new IllegalArgumentException("Expected an absolute file path");
+            }
+        } catch (final IllegalArgumentException e) {
+            throw new IOException("Invalid local distribution file URI: " + location, e);
+        }
+        if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+            throw new IOException("Local distribution ZIP is not a readable regular file: " + path);
+        }
+        info.accept("Using local distribution " + path);
+        return path;
     }
 
     /**
