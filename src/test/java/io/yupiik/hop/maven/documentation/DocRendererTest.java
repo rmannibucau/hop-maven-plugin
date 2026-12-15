@@ -27,16 +27,16 @@ import org.junit.jupiter.api.Test;
 class DocRendererTest {
 
     private final DocSubject subject = new DocSubject(
-            "T_SYNC_LOAD",
+            "LOAD_INVENTORY",
             DocSubject.Kind.PIPELINE,
-            "utilities/oracle_sync/T_SYNC_LOAD.hpl",
-            "Bulk extract and load of one partition.",
+            "jobs/inventory/LOAD_INVENTORY.hpl",
+            "Reads and loads inventory records.",
             "",
             of(
-                    new Parameter("sync.table", "", "Table name"),
-                    new Parameter("sync.commit.size", "20000", "Target commit size")),
+                    new Parameter("inventory.table", "", "Table name"),
+                    new Parameter("inventory.commit.size", "20000", "Target commit size")),
             of(
-                    new Step("EXTRACT", "TableInput", "Partition-pruned extract.", 1),
+                    new Step("EXTRACT", "TableInput", "Reads the inventory catalog.", 1),
                     new Step("LOAD", "TableOutput", "Batched load.", 1)),
             of(new Hop("EXTRACT", "LOAD", true)));
 
@@ -67,25 +67,26 @@ class DocRendererTest {
             throw new IllegalStateException(e);
         }
         final var adoc = out.toString();
-        assertTrue(adoc.startsWith("= T_SYNC_LOAD"), "page must start with the title, got:\n" + adoc);
+        assertTrue(adoc.startsWith("= LOAD_INVENTORY"), "page must start with the title, got:\n" + adoc);
         assertTrue(adoc.contains("== Overview"), "must render the overview heading");
         assertTrue(adoc.contains("== Configuration"), "must render the configuration heading");
         assertTrue(adoc.contains("[cols=\"2,2,5\",opts=\"headers\"]"), "must render the config table layout");
-        assertTrue(adoc.contains("|`sync.table`|empty|Table name"), "must render the parameter row");
-        assertTrue(adoc.contains("|`sync.commit.size`|`20000`|Target commit size"), "must render the default value");
-        assertTrue(adoc.contains("|`EXTRACT`|`TableInput`|Partition-pruned extract."), "must render the step row");
+        assertTrue(adoc.contains("|`inventory.table`|empty|Table name"), "must render the parameter row");
+        assertTrue(
+                adoc.contains("|`inventory.commit.size`|`20000`|Target commit size"), "must render the default value");
+        assertTrue(adoc.contains("|`EXTRACT`|`TableInput`|Reads the inventory catalog."), "must render the step row");
         assertTrue(adoc.contains("== Flow"), "must render the flow heading");
         assertTrue(
-                adoc.contains("image::diagrams/utilities/oracle_sync/T_SYNC_LOAD.svg"),
+                adoc.contains("image::diagrams/jobs/inventory/LOAD_INVENTORY.svg"),
                 "must render the diagram reference with the source relative path");
     }
 
     @Test
     void asciidocEnrichmentOverridesOverviewScriptAndDiagram() {
         final var enrichment = new Enrichment();
-        enrichment.setName("T_SYNC_LOAD");
+        enrichment.setName("LOAD_INVENTORY");
         enrichment.setOverview("The custom one-line role.");
-        enrichment.setScript("hop-run.sh -f T_SYNC_LOAD.hpl -r local");
+        enrichment.setScript("hop-run.sh -f LOAD_INVENTORY.hpl -r local");
         enrichment.setDiagramReference("diagrams/custom.svg");
         final var visitor = new AsciidocDocVisitor(
                 true,
@@ -130,9 +131,10 @@ class DocRendererTest {
             throw new IllegalStateException(e);
         }
         final var md = out.toString();
-        assertTrue(md.startsWith("# T_SYNC_LOAD"), "markdown page must start with H1 title, got:\n" + md);
+        assertTrue(md.startsWith("# LOAD_INVENTORY"), "markdown page must start with H1 title, got:\n" + md);
         assertTrue(md.contains("| Parameter | Default | Description |"), "must render a parameter table header");
-        assertTrue(md.contains("| `sync.commit.size` | `20000` | Target commit size |"), "must render default value");
+        assertTrue(
+                md.contains("| `inventory.commit.size` | `20000` | Target commit size |"), "must render default value");
         assertTrue(md.contains("| `LOAD` | `TableOutput` | Batched load. |"), "must render the step row");
         assertTrue(md.contains("![]("), "must render the image");
         assertTrue(md.contains("- `EXTRACT` -> `LOAD`"), "must render the flow");
@@ -147,16 +149,16 @@ class DocRendererTest {
                 15,
                 of(
                         new IndexModel.Entry(
-                                "J_SYNC",
+                                "REFRESH_INVENTORY",
                                 DocSubject.Kind.WORKFLOW,
-                                "J_SYNC.hwf",
+                                "REFRESH_INVENTORY.hwf",
                                 "Orchestrator.",
                                 "Runs the loop.",
                                 null),
                         new IndexModel.Entry(
-                                "T_SYNC_LOAD",
+                                "LOAD_INVENTORY",
                                 DocSubject.Kind.PIPELINE,
-                                "T_SYNC_LOAD.hpl",
+                                "LOAD_INVENTORY.hpl",
                                 "Loads the partition.",
                                 null,
                                 null)));
@@ -186,7 +188,8 @@ class DocRendererTest {
         final var adoc = out.toString();
         assertTrue(adoc.startsWith("= Pipeline/Workflows"), "index must start with its title, got:\n" + adoc);
         assertTrue(adoc.contains("== Workflows (`.hwf`)"), "index must have a workflows heading");
-        assertTrue(adoc.contains("link:J_SYNC.html[J_SYNC]"), "index must link the workflow page");
+        assertTrue(
+                adoc.contains("link:REFRESH_INVENTORY.html[REFRESH_INVENTORY]"), "index must link the workflow page");
         assertTrue(adoc.contains("Runs the loop."), "index role should come from the enrichment");
         assertTrue(adoc.contains("== Pipelines (`.hpl`)"), "index must have a pipelines heading");
     }
@@ -200,16 +203,16 @@ class DocRendererTest {
                 null,
                 of(
                         new IndexModel.Entry(
-                                "J_SYNC",
+                                "REFRESH_INVENTORY",
                                 DocSubject.Kind.WORKFLOW,
-                                "J_SYNC.hwf",
+                                "REFRESH_INVENTORY.hwf",
                                 "Orchestrator.",
                                 "Runs the loop.",
                                 null),
                         new IndexModel.Entry(
-                                "T_SYNC_LOAD",
+                                "LOAD_INVENTORY",
                                 DocSubject.Kind.PIPELINE,
-                                "T_SYNC_LOAD.hpl",
+                                "LOAD_INVENTORY.hpl",
                                 "Loads the partition.",
                                 null,
                                 null)));
@@ -224,11 +227,11 @@ class DocRendererTest {
         assertTrue(llms.contains("> A useful summary."), "llms.txt must contain the blockquote summary");
         assertTrue(llms.contains("## Workflows (.hwf)"), "llms.txt must have the workflows file list");
         assertTrue(
-                llms.contains("- [J_SYNC](J_SYNC.md): Runs the loop."),
+                llms.contains("- [REFRESH_INVENTORY](REFRESH_INVENTORY.md): Runs the loop."),
                 "llms.txt must link the markdown mirror with a note");
         assertTrue(llms.contains("## Pipelines (.hpl)"), "llms.txt must have the pipelines file list");
         assertTrue(
-                llms.contains("- [T_SYNC_LOAD](T_SYNC_LOAD.md): Loads the partition."),
+                llms.contains("- [LOAD_INVENTORY](LOAD_INVENTORY.md): Loads the partition."),
                 "llms.txt must link the pipeline mirror");
     }
 }

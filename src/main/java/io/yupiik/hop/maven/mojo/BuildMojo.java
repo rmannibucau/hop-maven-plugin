@@ -23,7 +23,6 @@ import io.yupiik.hop.maven.distribution.DistributionResolver;
 import io.yupiik.hop.maven.distribution.SecureUnzip;
 import io.yupiik.hop.maven.distribution.ZipPackager;
 import io.yupiik.hop.maven.mojo.configuration.Customizations;
-import io.yupiik.hop.maven.resolve.ArtifactResolver;
 import io.yupiik.hop.maven.resolve.Coordinates;
 import java.io.File;
 import java.io.IOException;
@@ -60,7 +59,7 @@ import org.apache.maven.settings.crypto.SettingsDecrypter;
         name = "build",
         requiresDependencyResolution = org.apache.maven.plugins.annotations.ResolutionScope.RUNTIME,
         threadSafe = true)
-public class BuildMojo extends BaseHopMojo {
+public class BuildMojo extends BaseHopConfigurationMojo {
 
     /**
      * Version of the Hop distribution targeted by {@link #versionUrl} ({@code ${version}} placeholder).
@@ -381,13 +380,6 @@ public class BuildMojo extends BaseHopMojo {
                 : (headers != null && headers.containsKey("authorization") ? "Authorization" : null);
     }
 
-    protected ArtifactResolver newResolver() {
-        final var repos = project != null && project.getRemoteProjectRepositories() != null
-                ? project.getRemoteProjectRepositories()
-                : List.<org.eclipse.aether.repository.RemoteRepository>of();
-        return new ArtifactResolver(repositorySystem, repositorySystemSession, repos);
-    }
-
     private String effectiveVersion() {
         if (hopVersion != null && !hopVersion.isBlank()) {
             return hopVersion.trim();
@@ -443,22 +435,6 @@ public class BuildMojo extends BaseHopMojo {
                 throw new MojoExecutionException("Unable to package the Hop distribution", e);
             }
         }
-    }
-
-    /**
-     * {@inheritDoc}
-     * <p>
-     * The distribution mojos do not process Hop diagram files; this no-op satisfies the
-     * {@link BaseHopMojo} contract for the {@code build}/{@code run}/... goals which override
-     * {@link #execute()} entirely.
-     */
-    @java.lang.Override
-    protected void process(
-            final List<Path> files,
-            final Path source,
-            final org.apache.hop.metadata.api.IHopMetadataProvider provider,
-            final org.apache.hop.core.variables.Variables variables) {
-        // no-op
     }
 
     private void attach(final Path zip) throws MojoExecutionException {

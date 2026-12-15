@@ -22,9 +22,9 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Base64;
+import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -40,7 +40,7 @@ import org.apache.maven.plugins.annotations.Parameter;
  * request the mojo waits up to {@link #shutdownTimeoutMs} for the port to free up.
  */
 @Mojo(name = "server-stop", requiresProject = true, threadSafe = true)
-public class ServerStopMojo extends BaseHopMojo {
+public class ServerStopMojo extends AbstractMojo {
 
     /**
      * Path to the {@code hop-server.xml} config of the running server (defaults to the exploded
@@ -80,15 +80,6 @@ public class ServerStopMojo extends BaseHopMojo {
      */
     @Parameter(property = "hop.server.stop.timeoutMs", defaultValue = "30000")
     protected long shutdownTimeoutMs;
-
-    @java.lang.Override
-    protected void process(
-            final java.util.List<Path> files,
-            final Path source,
-            final org.apache.hop.metadata.api.IHopMetadataProvider provider,
-            final org.apache.hop.core.variables.Variables variables) {
-        // no-op
-    }
 
     @java.lang.Override
     public void execute() throws MojoExecutionException, MojoFailureException {

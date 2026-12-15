@@ -41,7 +41,7 @@ import java.util.Map;
  * document attributes for the index/optional metadata and its body for the human prose:
  *
  * <pre>
- * = T_SYNC_LOAD
+ * = LOAD_INVENTORY
  * :hop-index-role: ...
  * :hop-index-order: 7
  *

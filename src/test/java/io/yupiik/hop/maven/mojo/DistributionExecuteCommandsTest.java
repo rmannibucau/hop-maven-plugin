@@ -54,8 +54,8 @@ class DistributionExecuteCommandsTest {
     @Test
     void runTypedPipelineAppendsFileRunConfigParametersAndAutoProject() {
         final var mojo = new RunMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
-        mojo.pipeline = "utilities/oracle_sync/my.hpl";
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
+        mojo.pipeline = "jobs/inventory/my.hpl";
         mojo.runConfig = "local";
         mojo.parameters = java.util.Map.of("env", "dev");
 
@@ -63,17 +63,17 @@ class DistributionExecuteCommandsTest {
 
         assertEquals(
                 List.of(
-                        "-f", "utilities/oracle_sync/my.hpl",
+                        "-f", "jobs/inventory/my.hpl",
                         "-r", "local",
                         "-p", "env=dev",
-                        "--project", "ORA_SYNC_HOP"),
+                        "--project", "DEMO_INVENTORY"),
                 args);
     }
 
     @Test
     void runManualFileInArgsSkipsOwnFileAndAutoProjectAndDoesNotThrow() {
         final var mojo = new RunMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.args = List.of("-f", "/tmp/pipeline.hpl"); // manual mode
         mojo.pipeline = null;
         mojo.workflow = null;
@@ -92,7 +92,7 @@ class DistributionExecuteCommandsTest {
     @Test
     void runTypedWorkflowKeepsAutoProjectButArgsProjectWins() {
         final var mojo = new RunMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.workflow = "jobs/main.hwf";
         mojo.args = List.of("--project", "OTHER_PROJECT");
 
@@ -104,7 +104,7 @@ class DistributionExecuteCommandsTest {
     @Test
     void runProjectParameterOverridesRegisteredProject() {
         final var mojo = new RunMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.projectName = "MY_PROJECT";
         mojo.pipeline = "p.hpl";
 
@@ -116,35 +116,35 @@ class DistributionExecuteCommandsTest {
     @Test
     void runRunConfigArgumentWinsOverParameter() {
         final var mojo = new RunMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.pipeline = "p.hpl";
         mojo.runConfig = "fromParam";
         mojo.args = List.of("--runconfig", "fromArgs");
 
         final var args = mojo.runArguments(Path.of("/x"));
 
-        assertEquals(List.of("-f", "p.hpl", "--runconfig", "fromArgs", "--project", "ORA_SYNC_HOP"), args);
+        assertEquals(List.of("-f", "p.hpl", "--runconfig", "fromArgs", "--project", "DEMO_INVENTORY"), args);
     }
 
     @Test
     void guiAppendsJProjectWhenRegistered() {
         final var mojo = new GuiMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
 
         final var args = mojo.runArguments(Path.of("/x"));
 
-        assertEquals(List.of("-j", "ORA_SYNC_HOP"), args);
+        assertEquals(List.of("-j", "DEMO_INVENTORY"), args);
     }
 
     @Test
     void guiDoesNotAppendProjectWhenUserProvidedOneOrFile() {
         final var withProject = new GuiMojo();
-        setRegisteredProject(withProject, "ORA_SYNC_HOP");
+        setRegisteredProject(withProject, "DEMO_INVENTORY");
         withProject.args = List.of("--project", "user-chosen");
         assertEquals(List.of("--project", "user-chosen"), withProject.runArguments(Path.of("/x")));
 
         final var withFile = new GuiMojo();
-        setRegisteredProject(withFile, "ORA_SYNC_HOP");
+        setRegisteredProject(withFile, "DEMO_INVENTORY");
         withFile.args = List.of("-f", "/tmp/x.hpl");
         assertEquals(List.of("-f", "/tmp/x.hpl"), withFile.runArguments(Path.of("/x")));
     }
@@ -152,7 +152,7 @@ class DistributionExecuteCommandsTest {
     @Test
     void guiProjectParameterWinsAndUsesJOption() {
         final var mojo = new GuiMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.projectName = "MY_PROJECT";
 
         final var args = mojo.runArguments(Path.of("/x"));
@@ -163,17 +163,17 @@ class DistributionExecuteCommandsTest {
     @Test
     void serverAppendsProject() {
         final var mojo = new ServerMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
 
         final var args = mojo.runArguments(Path.of("/x"));
 
-        assertEquals(List.of("--project", "ORA_SYNC_HOP"), args);
+        assertEquals(List.of("--project", "DEMO_INVENTORY"), args);
     }
 
     @Test
     void encryptNeverAppendsProject() {
         final var mojo = new EncryptMojo();
-        setRegisteredProject(mojo, "ORA_SYNC_HOP");
+        setRegisteredProject(mojo, "DEMO_INVENTORY");
         mojo.args = List.of("my-password");
 
         final var args = mojo.runArguments(Path.of("/x"));

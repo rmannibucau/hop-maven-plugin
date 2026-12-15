@@ -32,21 +32,21 @@ class DocSubjectFactoryTest {
 
     @Test
     void extractsPipelineMetadataParametersStepsAndHopsFromXml() throws Exception {
-        final var hpl = tmp.resolve("T_SYNC_LOAD.hpl");
+        final var hpl = tmp.resolve("LOAD_INVENTORY.hpl");
         Files.writeString(hpl, """
                 <pipeline>
                   <info>
-                    <name>T_SYNC_LOAD</name>
-                    <description>Bulk extract and parallel load of one partition.</description>
+                    <name>LOAD_INVENTORY</name>
+                    <description>Reads and loads inventory records in parallel.</description>
                     <extended_description>Straight extract/load flow.</extended_description>
                     <parameters>
                       <parameter>
-                        <name>sync.table</name>
+                        <name>inventory.table</name>
                         <description>Table name</description>
                         <default_value/>
                       </parameter>
                       <parameter>
-                        <name>sync.commit.size</name>
+                        <name>inventory.commit.size</name>
                         <description>Target commit size</description>
                         <default_value>20000</default_value>
                       </parameter>
@@ -58,7 +58,7 @@ class DocSubjectFactoryTest {
                   <transform>
                     <name>EXTRACT</name>
                     <type>TableInput</type>
-                    <description>Partition-pruned extract.</description>
+                    <description>Reads the inventory catalog.</description>
                   </transform>
                   <transform>
                     <name>LOAD</name>
@@ -67,17 +67,17 @@ class DocSubjectFactoryTest {
                   </transform>
                 </pipeline>
                 """);
-        final var subject = factory.create(hpl, "oracle_sync/T_SYNC_LOAD.hpl", null);
+        final var subject = factory.create(hpl, "inventory/LOAD_INVENTORY.hpl", null);
 
-        assertEquals("T_SYNC_LOAD", subject.name());
+        assertEquals("LOAD_INVENTORY", subject.name());
         assertEquals(DocSubject.Kind.PIPELINE, subject.kind());
-        assertEquals("oracle_sync/T_SYNC_LOAD.hpl", subject.relativePath());
-        assertEquals("Bulk extract and parallel load of one partition.", subject.description());
+        assertEquals("inventory/LOAD_INVENTORY.hpl", subject.relativePath());
+        assertEquals("Reads and loads inventory records in parallel.", subject.description());
 
         assertEquals(2, subject.parameters().size());
-        assertEquals("sync.table", subject.parameters().get(0).name());
+        assertEquals("inventory.table", subject.parameters().get(0).name());
         assertEquals("", subject.parameters().get(0).defaultValue());
-        assertEquals("sync.commit.size", subject.parameters().get(1).name());
+        assertEquals("inventory.commit.size", subject.parameters().get(1).name());
         assertEquals("20000", subject.parameters().get(1).defaultValue());
 
         assertEquals(2, subject.steps().size());
@@ -93,17 +93,17 @@ class DocSubjectFactoryTest {
 
     @Test
     void extractsWorkflowMetadataAndActionsFromXml() throws Exception {
-        final var hwf = tmp.resolve("J_SYNC.hwf");
+        final var hwf = tmp.resolve("REFRESH_INVENTORY.hwf");
         Files.writeString(hwf, """
                 <workflow>
                   <info>
-                    <name>J_SYNC</name>
+                    <name>REFRESH_INVENTORY</name>
                     <description>Orchestrator.</description>
-                    <extended_description>Loops over partitions.</extended_description>
+                    <extended_description>Loops over warehouses.</extended_description>
                     <parameters>
                       <parameter>
-                        <name>sync.partition</name>
-                        <description>Single partition</description>
+                        <name>inventory.warehouse</name>
+                        <description>Single warehouse</description>
                         <default_value/>
                       </parameter>
                     </parameters>
@@ -114,13 +114,13 @@ class DocSubjectFactoryTest {
                   </actions>
                 </workflow>
                 """);
-        final var subject = factory.create(hwf, "J_SYNC.hwf", null);
+        final var subject = factory.create(hwf, "REFRESH_INVENTORY.hwf", null);
 
-        assertEquals("J_SYNC", subject.name());
+        assertEquals("REFRESH_INVENTORY", subject.name());
         assertEquals(DocSubject.Kind.WORKFLOW, subject.kind());
         assertEquals("Orchestrator.", subject.description());
         assertEquals(1, subject.parameters().size());
-        assertEquals("sync.partition", subject.parameters().get(0).name());
+        assertEquals("inventory.warehouse", subject.parameters().get(0).name());
         assertEquals(2, subject.steps().size());
         assertEquals("START", subject.steps().get(0).name());
         assertEquals("SPECIAL", subject.steps().get(0).type());
@@ -151,21 +151,21 @@ class DocSubjectFactoryTest {
                   <info>
                     <name>dup</name>
                     <parameters>
-                      <parameter><name>sync.table</name><default_value/><description>Table name</description></parameter>
-                      <parameter><name>sync.tranche.lo</name><default_value/><description>The low bound.</description></parameter>
-                      <parameter><name>sync.tranche.hi</name><default_value/><description>The high bound.</description></parameter>
+                      <parameter><name>inventory.table</name><default_value/><description>Table name</description></parameter>
+                      <parameter><name>inventory.range.lo</name><default_value/><description>The low bound.</description></parameter>
+                      <parameter><name>inventory.range.hi</name><default_value/><description>The high bound.</description></parameter>
                     </parameters>
                   </info>
                   <action><name>CHECK_T0</name><type>WORKFLOW</type>
                     <parameters>
-                      <parameter><name>sync.tranche.lo</name><value>0</value></parameter>
-                      <parameter><name>sync.tranche.hi</name><value>3</value></parameter>
+                      <parameter><name>inventory.range.lo</name><value>0</value></parameter>
+                      <parameter><name>inventory.range.hi</name><value>3</value></parameter>
                     </parameters>
                   </action>
                   <action><name>CHECK_T1</name><type>WORKFLOW</type>
                     <parameters>
-                      <parameter><name>sync.tranche.lo</name><value>4</value></parameter>
-                      <parameter><name>sync.tranche.hi</name><value>7</value></parameter>
+                      <parameter><name>inventory.range.lo</name><value>4</value></parameter>
+                      <parameter><name>inventory.range.hi</name><value>7</value></parameter>
                     </parameters>
                   </action>
                 </pipeline>
@@ -177,9 +177,9 @@ class DocSubjectFactoryTest {
                 3,
                 subject.parameters().size(),
                 "only canonical parameters must be extracted, got: " + subject.parameters());
-        assertEquals("sync.table", subject.parameters().get(0).name());
-        assertEquals("sync.tranche.lo", subject.parameters().get(1).name());
-        assertEquals("sync.tranche.hi", subject.parameters().get(2).name());
+        assertEquals("inventory.table", subject.parameters().get(0).name());
+        assertEquals("inventory.range.lo", subject.parameters().get(1).name());
+        assertEquals("inventory.range.hi", subject.parameters().get(2).name());
         assertTrue(
                 subject.parameters().get(1).description().contains("low bound"),
                 "description must be read from the canonical declaration");

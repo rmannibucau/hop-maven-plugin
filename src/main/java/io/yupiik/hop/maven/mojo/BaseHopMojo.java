@@ -15,24 +15,14 @@
  */
 package io.yupiik.hop.maven.mojo;
 
-import static java.util.Collections.emptyList;
-
 import com.google.gson.JsonParser;
-import io.yupiik.hop.maven.distribution.AntGlob;
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.SimpleFileVisitor;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import javax.inject.Inject;
 import org.apache.hop.core.Const;
 import org.apache.hop.core.HopEnvironment;
 import org.apache.hop.core.encryption.Encr;
@@ -44,14 +34,9 @@ import org.apache.hop.core.variables.Variables;
 import org.apache.hop.metadata.api.IHopMetadataProvider;
 import org.apache.hop.metadata.serializer.json.JsonMetadataProvider;
 import org.apache.hop.metadata.serializer.multi.MultiMetadataProvider;
-import org.apache.maven.execution.MavenSession;
-import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Parameter;
-import org.apache.maven.project.MavenProject;
-import org.eclipse.aether.RepositorySystem;
-import org.eclipse.aether.RepositorySystemSession;
 import org.eclipse.aether.repository.RemoteRepository;
 import org.eclipse.aether.util.ConfigUtils;
 
@@ -69,15 +54,7 @@ import org.eclipse.aether.util.ConfigUtils;
  * actual per-file work after the environment is ready. They only need to depend on the Maven API
  * ({@code org.apache.maven.*}); the lower-level service classes are Maven-free.
  */
-public abstract class BaseHopMojo extends AbstractMojo {
-
-    /**
-     * Root folder where HOP diagram files ({@code .hpl}, {@code .hwf}) are searched. Defaults to
-     * the project base dir, following the Apache Hop convention where pipelines and workflows are
-     * stored directly in the project folder.
-     */
-    @Parameter(property = "hop.sourceFolder")
-    protected java.io.File sourceFolder;
+public abstract class BaseHopMojo extends BaseHopFileMojo {
 
     /**
      * The metadata base folder holding the HOP metadata ({@code rdbms}, run configurations, ...).
@@ -97,24 +74,6 @@ public abstract class BaseHopMojo extends AbstractMojo {
     protected java.io.File configFile;
 
     /**
-     * Ant-style glob patterns selecting files to process (applied to the source-relative path).
-     */
-    @Parameter(property = "hop.includes")
-    protected List<String> includes = emptyList();
-
-    /**
-     * Ant-style glob patterns excluding files from processing.
-     */
-    @Parameter(property = "hop.excludes")
-    protected List<String> excludes = emptyList();
-
-    /**
-     * Recurse into sub-folders of {@link #sourceFolder}.
-     */
-    @Parameter(property = "hop.recursive", defaultValue = "true")
-    protected boolean recursive;
-
-    /**
      * Resolve the Hop plugin artifacts (transforms and actions) declared by the rendered diagrams
      * with the Maven resolver, stage them and register them into the Hop registry
      * programmatically. This removes the need to add {@code hop-transform-*} / {@code hop-action-*}
@@ -124,22 +83,6 @@ public abstract class BaseHopMojo extends AbstractMojo {
      */
     @Parameter(property = "hop.autoResolve", defaultValue = "false")
     protected boolean autoResolve;
-
-    /**
-     * Override mappings from transform plugin id to the artifact (artifactId or full
-     * {@code groupId:artifactId:version} coordinates) shipping it. Entries take precedence over the
-     * built-in table; the default rule is {@code org.apache.hop:hop-transform-<id>}.
-     */
-    @Parameter
-    protected java.util.Map<String, String> transform2ArtifactMapping;
-
-    /**
-     * Override mappings from action plugin id to the artifact (artifactId or full
-     * {@code groupId:artifactId:version} coordinates) shipping it. Entries take precedence over the
-     * built-in table; the default rule is {@code org.apache.hop:hop-action-<id>}.
-     */
-    @Parameter
-    protected java.util.Map<String, String> action2ArtifactMapping;
 
     /**
      * Staging folder where auto-resolved plugin jars are copied (plugin jar at the root,
@@ -155,30 +98,6 @@ public abstract class BaseHopMojo extends AbstractMojo {
      */
     @Parameter(property = "hop.autoResolveVersion")
     protected String autoResolveVersion;
-
-    /**
-     * The current Maven project (used to resolve defaults and provide the build output directory).
-     */
-    @Parameter(defaultValue = "${project}", readonly = true, required = true)
-    protected MavenProject project;
-
-    /**
-     * The current Maven session, used to reach the resolver session and the remote repositories.
-     */
-    @Parameter(defaultValue = "${session}", readonly = true)
-    protected MavenSession session;
-
-    /**
-     * The repository system session configured by Maven.
-     */
-    @Parameter(defaultValue = "${repositorySystemSession}", readonly = true)
-    protected RepositorySystemSession repositorySystemSession;
-
-    /**
-     * The resolver entry point, injected by Maven.
-     */
-    @Inject
-    protected RepositorySystem repositorySystem;
 
     @Override
     public void execute() throws MojoExecutionException, MojoFailureException {
@@ -352,56 +271,6 @@ public abstract class BaseHopMojo extends AbstractMojo {
         return autoResolvePluginsFolder.toPath().toAbsolutePath().normalize();
     }
 
-    /**
-     * Collect the {@code .hpl}/{@code .hwf} files under {@code source} honoring {@link #recursive},
-     * {@link #includes} and {@link #excludes}.
-     */
-    protected List<Path> collectDiagramFiles(final Path source) throws MojoExecutionException {
-        final var files = new ArrayList<Path>();
-        final var includesPatterns = AntGlob.compile(includes);
-        final var excludesPatterns = AntGlob.compile(excludes);
-        try {
-            Files.walkFileTree(source, new SimpleFileVisitor<Path>() {
-                @Override
-                public FileVisitResult preVisitDirectory(final Path dir, final BasicFileAttributes attrs) {
-                    return !recursive && !dir.equals(source) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
-                }
-
-                @Override
-                public FileVisitResult visitFile(final Path file, final BasicFileAttributes attrs) {
-                    if (isSupported(file)
-                            && matchesIncludesExcludes(source, file, includesPatterns, excludesPatterns)) {
-                        files.add(file);
-                    }
-                    return FileVisitResult.CONTINUE;
-                }
-            });
-        } catch (final IOException e) {
-            throw new MojoExecutionException("Error scanning " + source, e);
-        }
-        return files;
-    }
-
-    protected boolean isSupported(final Path file) {
-        final var lower = file.getFileName().toString().toLowerCase(Locale.ROOT);
-        return lower.endsWith(".hpl") || lower.endsWith(".hwf");
-    }
-
-    private boolean matchesIncludesExcludes(
-            final Path root,
-            final Path file,
-            final AntGlob.Compiled includesPatterns,
-            final AntGlob.Compiled excludesPatterns) {
-        final var rel = root.relativize(file).toString().replace('\\', '/');
-        if (includesPatterns.isEmpty()) {
-            return excludesPatterns.isEmpty() || !excludesPatterns.matches(rel);
-        }
-        if (!includesPatterns.matches(rel)) {
-            return false;
-        }
-        return excludesPatterns.isEmpty() || !excludesPatterns.matches(rel);
-    }
-
     protected IHopMetadataProvider hopMetadataProvider(final Path metadata, final Variables variables) {
         final var jsonProvider = new JsonMetadataProvider(Encr.getEncoder(), metadata.toString(), variables);
         return new MultiMetadataProvider(Encr.getEncoder(), List.of(jsonProvider), variables);
@@ -448,13 +317,6 @@ public abstract class BaseHopMojo extends AbstractMojo {
         } catch (final Exception e) {
             throw new IllegalStateException("Can't read variables from " + configFile, e);
         }
-    }
-
-    protected Path toPath(final java.io.File file, final String name) throws MojoExecutionException {
-        if (file == null) {
-            throw new MojoExecutionException("Parameter '" + name + "' must be set");
-        }
-        return file.toPath().toAbsolutePath().normalize();
     }
 
     protected record AutoResolve(

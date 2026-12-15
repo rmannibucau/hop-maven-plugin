@@ -70,13 +70,13 @@ class GenerateDocMojoTest {
     void generatesAsciidocPagesAndIndex() throws Exception {
         final var source = tmp.resolve("src");
         Files.createDirectories(source);
-        Files.writeString(source.resolve("T_SYNC_LOAD.hpl"), """
+        Files.writeString(source.resolve("LOAD_INVENTORY.hpl"), """
                 <pipeline>
                   <info>
-                    <name>T_SYNC_LOAD</name>
-                    <description>Bulk extract and load of one partition.</description>
+                    <name>LOAD_INVENTORY</name>
+                    <description>Reads and loads inventory records.</description>
                     <parameters>
-                      <parameter><name>sync.table</name><description>Table name</description><default_value/></parameter>
+                      <parameter><name>inventory.table</name><description>Table name</description><default_value/></parameter>
                     </parameters>
                   </info>
                   <order><hop><from>EXTRACT</from><to>LOAD</to><enabled>Y</enabled></hop></order>
@@ -84,10 +84,10 @@ class GenerateDocMojoTest {
                   <transform><name>LOAD</name><type>TableOutput</type><description>Load.</description></transform>
                 </pipeline>
                 """);
-        Files.writeString(source.resolve("J_SYNC.hwf"), """
+        Files.writeString(source.resolve("REFRESH_INVENTORY.hwf"), """
                 <workflow>
                   <info>
-                    <name>J_SYNC</name>
+                    <name>REFRESH_INVENTORY</name>
                     <description>Orchestrator.</description>
                   </info>
                   <actions>
@@ -98,20 +98,21 @@ class GenerateDocMojoTest {
 
         final var output = tmp.resolve("out");
         final var mojo = mojo(output);
-        mojo.enrichments = List.of(enrichment("T_SYNC_LOAD", "Loads the source partition.", "custom-role"));
+        mojo.enrichments = List.of(enrichment("LOAD_INVENTORY", "Loads the inventory records.", "custom-role"));
         callProcess(mojo, source, output);
 
-        final var page = Files.readString(output.resolve("T_SYNC_LOAD.adoc"));
-        assertTrue(page.contains("Loads the source partition."), "enrichment overview must be present");
-        assertTrue(page.contains("|`sync.table`|empty|Table name"), "parameter table must be rendered");
+        final var page = Files.readString(output.resolve("LOAD_INVENTORY.adoc"));
+        assertTrue(page.contains("Loads the inventory records."), "enrichment overview must be present");
+        assertTrue(page.contains("|`inventory.table`|empty|Table name"), "parameter table must be rendered");
         assertTrue(page.contains("|`EXTRACT`|`TableInput`|Extract."), "step table must be rendered");
         assertTrue(page.contains("== Flow"), "flow section must be rendered");
-        assertTrue(Files.exists(output.resolve("J_SYNC.adoc")), "workflow page must be generated");
+        assertTrue(Files.exists(output.resolve("REFRESH_INVENTORY.adoc")), "workflow page must be generated");
 
         final var index = Files.readString(output.resolve("index.adoc"));
-        assertTrue(index.contains("link:T_SYNC_LOAD.html[T_SYNC_LOAD]"), "index must link the pipeline page");
+        assertTrue(index.contains("link:LOAD_INVENTORY.html[LOAD_INVENTORY]"), "index must link the pipeline page");
         assertTrue(index.contains("custom-role"), "index role must come from the enrichment");
-        assertTrue(index.contains("link:J_SYNC.html[J_SYNC]"), "index must link the workflow page");
+        assertTrue(
+                index.contains("link:REFRESH_INVENTORY.html[REFRESH_INVENTORY]"), "index must link the workflow page");
         assertFalse(Files.exists(output.resolve("llms.txt")), "llms.txt must not be generated when includeMd is off");
     }
 

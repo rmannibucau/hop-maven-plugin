@@ -32,8 +32,8 @@ import org.apache.maven.plugins.annotations.Parameter;
 /**
  * Renders Apache Hop pipelines ({@code .hpl}) and workflows ({@code .hwf}) as diagrams.
  * <p>
- * Diagram files are discovered from {@link BaseHopMojo#sourceFolder} (recursively, honoring
- * {@link BaseHopMojo#includes} and {@link BaseHopMojo#excludes}), the project variables and
+ * Diagram files are discovered from {@link BaseHopFileMojo#sourceFolder} (recursively, honoring
+ * {@link BaseHopFileMojo#includes} and {@link BaseHopFileMojo#excludes}), the project variables and
  * metadata are resolved, then one diagram per requested {@link #formats} is written under
  * {@link #targetFolder} preserving the source relative path. HOP files load headlessly so the goal
  * is well suited to CI builds.

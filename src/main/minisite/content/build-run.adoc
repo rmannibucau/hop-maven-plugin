@@ -1,0 +1,92 @@
+= Build a standalone runner
+:minisite-index: 210
+:minisite-index-title: Standalone runner
+:minisite-index-description: Package a standalone headless Hop runtime without the full client.
+
+xref:mojo/build-run.adoc[`hop:build-run`] stages Apache Hop's command-line runner and its runtime dependencies.
+Unlike `hop:build`, it does not unpack the full Hop client; unlike `hop:run`, it does not execute a diagram during the Maven build.
+The staged bundle needs Bash and a JDK supported by the selected Hop release, but does not need Maven at runtime.
+
+[source,bash]
+----
+mvn hop:build-run
+target/hop/run/bin/launch.sh -f path/to/pipeline.hpl -r local
+----
+
+By default, the goal uses the Hop version bundled with this Maven plugin and stages into `${project.build.directory}/hop/run`.
+Set `-Dhop.build-run.hopVersion=2.20.0` to select a different version or `-Dhop.build-run.outputDirectory=target/hop-runtime` to change the bundle directory.
+Copy `bin/`, `lib/`, and `conf/` together to deploy the bundle.
+The launcher preserves the caller's working directory, so diagram and CLI argument paths are not relative to the bundle.
+
+[cols="1,3",options="header"]
+|===
+| Path | Purpose
+| `bin/launch.sh` | Reads the two manifests and `exec`s Java with unchanged HopRun arguments.
+| `bin/classpath` | One bundle-relative shared JAR per line, in classpath order.
+| `bin/main-class` | `org.apache.hop.run.HopRun`.
+| `lib/core/` | Shared runtime dependencies (including Hop core and engine).
+| `lib/plugins/` | Selected plugins, with private JARs under each plugin's `lib/`.
+| `lib/jdbc/` | JDBC drivers and their runtime dependencies.
+| `conf/` | Logging, Hop configuration, and metadata for `local` pipeline and workflow run configurations.
+|===
+
+Configure the goal on the Maven plugin to select extra artifacts or infer transform and action plugins from specific diagrams:
+
+[source,xml]
+----
+<configuration>
+  <outputDirectory>${project.build.directory}/hop-runtime</outputDirectory>
+  <configDirectory>${project.basedir}/src/main/hop/run-conf</configDirectory>
+  <hopFiles>
+    <hopFile>${project.basedir}/src/main/hop/load.hpl</hopFile>
+  </hopFiles>
+  <plugins>
+    <plugin>org.apache.hop:hop-transform-json:zip:2.20.0</plugin>
+  </plugins>
+  <jdbcDrivers>
+    <jdbcDriver>com.h2database:h2:2.4.240</jdbcDriver>
+  </jdbcDrivers>
+</configuration>
+----
+
+The optional `configDirectory` overlays the contents of `conf/`.
+Put configuration changes in the overlay; rebuilds refuse to overwrite unrelated files or modified generated files.
+The goal follows statically resolvable local child workflows and pipelines for plugin inference; it does not copy those files into the bundle.
+Set `projectHome` to resolve `${PROJECT_HOME}` references; it is not a runtime project registration.
+For dynamic or external references, list the additional files or declare their plugins explicitly.
+Project, environment, database, and other metadata-driven plugins are not inferred.
+To infer plugins from a directory, set `sourceFolder` and optionally `includes`, `excludes`, and `recursive`, as for `hop:render` and `hop:generate-doc`.
+Setting `includes` or `excludes` without `sourceFolder` scans the project directory; otherwise there is no directory scan by default.
+The filters apply to the directory scan, not to files explicitly listed in `hopFiles`.
+
+Artifact coordinates use `groupId:artifactId[:extension[:classifier]]:version`.
+For inferred Hop plugins, the goal prefers a published ZIP and falls back to the JAR when that ZIP is absent.
+Supported ZIPs are Hop plugin assemblies and plugin ZIPs with a `hop-plugin-manifest/1` manifest; client ZIPs are not plugins.
+Use `libraries` to add shared runtime JARs, including any plugin dependencies marked `provided` that the goal cannot infer from the plugin assembly.
+The goal resolves a compile/runtime JAR closure, not individual classes, and reports incompatible Hop versions or identifiable conflicts in the shared classpath.
+
+`coreExclusions` defaults to `grpc,jetty,jersey,batik-,xml-apis-ext,commonmark,commons-vfs2-jackrabbit,maven-,picocli-codegen,rhino,jakarta.xml.ws-api,jediterm-,pty4j,xmlgraphics-commons`.
+A bare entry is an artifact ID prefix: `foo` matches `foo-bar` regardless of its version, and `batik-` covers the Batik modules without listing them individually.
+Use `groupId:artifactId` for an exact match or `groupId:*` for a whole group.
+The named policies `grpc`, `jetty`, and `jersey` preserve libraries needed by known Hop plugins; `jetty-util` stays because Hop uses it for password obfuscation.
+
+Exclusions cut matching branches before Maven mediates versions, below `hop-core` and `hop-engine` except for the three dedicated UI selectors.
+An artifact still comes in through any other retained path, including explicitly configured libraries or plugin dependencies.
+When `hop-ui` is an explicit library root, `jediterm-` and `pty4j` cut its embedded terminal branches, including Kotlin and JNA dependencies that have no other retained path.
+The `xmlgraphics-commons` selector cuts the XML Graphics dependency below `hop-ui` unless documentation is needed.
+These three selectors do not remove `hop-ui` or SWT, or affect other library roots.
+The standalone JAX-WS API is redundant with Metro's copy; the Metro bundle and standalone SOAP API stay for compatibility with plugin consumers.
+Commons Compress, Snappy, and the Picocli runtime are not excluded.
+
+Batik, CommonMark, and XML Graphics (if present in the dependency graph) are retained for the `DOCUMENTATION` action or the explicitly selected Documentation plugin.
+CommonMark is also retained for the Text File and AI plugins.
+Rhino is retained for the `ScriptValueMod` transform, the `EVAL` action, or either corresponding plugin when explicitly selected.
+The action and transform checks include statically resolvable nested diagrams.
+Explicitly select `hop-tech-webdav` for WebDAV to retain its Jackrabbit adapter and dependency tree; WebDAV is not inferred from metadata or URLs.
+Maven-related dependencies are trimmed for pre-staged JDBC drivers; remove `maven-` from the exclusion list if enabling Hop's in-process JDBC driver installation.
+
+An explicitly configured list replaces the defaults.
+The default list includes the conditional exclusions: when a known consumer needs a dependency, the goal ignores the corresponding conditional selector.
+If a selector is absent from the list, that selector does not remove anything; the dependency is included if Maven resolves it through a retained path.
+Remove an entry from the list to keep that branch when a dynamic diagram or custom plugin needs it, or use `-Dhop.build-run.coreExclusions=none` to keep all base dependencies.
+Default and custom selectors use the same rules regardless of the selected Hop version.

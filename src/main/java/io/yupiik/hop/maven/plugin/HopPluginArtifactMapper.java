@@ -149,6 +149,7 @@ public class HopPluginArtifactMapper {
             entry("SET_PASSWORD_ENCODER", "hop-action-setpasswordencoder"),
             entry("SNMP_TRAP", "hop-action-snmptrap"),
             entry("SIMPLE_EVAL", "hop-action-simpleeval"),
+            entry("DOCUMENTATION", "hop-misc-documentation"),
             entry("COLUMNS_EXIST", "hop-action-columnsexist"),
             entry("PGP_DECRYPT_FILES", "hop-action-pgpfiles"),
             entry("PGP_VERIFY_FILES", "hop-action-pgpfiles"),
@@ -186,7 +187,10 @@ public class HopPluginArtifactMapper {
      */
     public String transformArtifactId(final String transformPluginId) {
         return resolve(
-                transformPluginId,
+                "ScriptValueMod".equalsIgnoreCase(transformPluginId)
+                                && !transformOverrides.containsKey(transformPluginId)
+                        ? "ScriptValueMod"
+                        : transformPluginId,
                 transformArtifacts,
                 TRANSFORM_ARTIFACTS,
                 transformOverrides,
@@ -199,7 +203,15 @@ public class HopPluginArtifactMapper {
      * then the built-in table then the default {@code hop-action-<id>} rule.
      */
     public String actionArtifactId(final String actionPluginId) {
-        return resolve(actionPluginId, actionArtifacts, ACTION_ARTIFACTS, actionOverrides, "hop-action-", "action");
+        return resolve(
+                "DOCUMENTATION".equalsIgnoreCase(actionPluginId) && !actionOverrides.containsKey(actionPluginId)
+                        ? "DOCUMENTATION"
+                        : actionPluginId,
+                actionArtifacts,
+                ACTION_ARTIFACTS,
+                actionOverrides,
+                "hop-action-",
+                "action");
     }
 
     private String resolve(

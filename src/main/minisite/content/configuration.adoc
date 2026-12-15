@@ -20,8 +20,8 @@ The default config file is a standard Hop `project-config.json`; the goal reads 
 top-level `variables` array (same entry shape) is also accepted, which is convenient for environment
 config files.
 
-These variables resolve HOP references such as `${pc.databases.ora11.host}` or
-`${pc.sync.audit.table}`. References that remain unresolved are rendered verbatim (for example
+These variables resolve HOP references such as `${demo.database.host}` or
+`${demo.audit.table}`. References that remain unresolved are rendered verbatim (for example
 `${PROJECT_HOME}`) without failing the build.
 
 TIP: the sample project stores connection settings in an `env-config.json` with a `variables` array;

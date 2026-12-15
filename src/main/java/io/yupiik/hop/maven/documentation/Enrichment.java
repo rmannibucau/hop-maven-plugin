@@ -21,7 +21,7 @@ import java.util.List;
  * Manual documentation content attached to a pipeline/workflow, provided in the mojo configuration.
  * <p>
  * An enrichment is matched to a diagram by {@link #name} (the diagram base name, e.g.
- * {@code T_SYNC_LOAD}) and optionally {@link #kind} (PIPELINE / WORKFLOW). It supplies the human
+ * {@code LOAD_INVENTORY}) and optionally {@link #kind} (PIPELINE / WORKFLOW). It supplies the human
  * prose that cannot be derived from the HOP file: the {@link #overview} ("role/objectif"), the
  * {@link #script} (launch/run snippet), extra {@link #extraSections}, the one-line {@link #indexRole}
  * shown in the generated index, the {@link #indexOrder} and an optional {@link #diagramReference}

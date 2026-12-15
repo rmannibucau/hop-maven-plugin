@@ -1,0 +1,7 @@
+{
+  "name": "local",
+  "engineRunConfiguration": {
+    "Local": {}
+  },
+  "defaultSelection": true
+}

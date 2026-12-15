@@ -204,7 +204,7 @@ class BuildMojoScratchTest {
         Files.createDirectories(repositories.resolve("metadata"));
         Files.writeString(repositories.resolve("project-config.json"), """
                 {
-                  "name": "ORA_SYNC_HOP",
+                  "name": "DEMO_INVENTORY",
                   "metadataBaseFolder": "${PROJECT_HOME}/metadata",
                   "config": {"variables": []}
                 }
@@ -256,7 +256,7 @@ class BuildMojoScratchTest {
         final var exploded = projectDir.resolve("target/hop/gui/exploded");
         // the project home was merged (default repository) into the canonical Hop project layout
         // and the source was not modified
-        final var projectHome = exploded.resolve("config/projects/ORA_SYNC_HOP");
+        final var projectHome = exploded.resolve("config/projects/DEMO_INVENTORY");
         assertTrue(Files.isRegularFile(projectHome.resolve("project-config.json")), "project-config.json merged");
         assertTrue(Files.isRegularFile(projectHome.resolve("my-pipeline.hpl")), "pipeline merged");
         assertTrue(Files.isRegularFile(repositories.resolve("project-config.json")), "source project-config.json kept");
@@ -266,10 +266,10 @@ class BuildMojoScratchTest {
                 .getAsJsonObject();
         assertEquals("yes", config.get("keepMe").getAsString(), "unrelated hop-config.json keys preserved");
         final var projectsConfig = config.getAsJsonObject("projectsConfig");
-        assertEquals("ORA_SYNC_HOP", projectsConfig.get("defaultProject").getAsString(), "defaultProject set");
+        assertEquals("DEMO_INVENTORY", projectsConfig.get("defaultProject").getAsString(), "defaultProject set");
         final var configurations = projectsConfig.getAsJsonArray("projectConfigurations");
         assertEquals(
-                "ORA_SYNC_HOP",
+                "DEMO_INVENTORY",
                 configurations
                         .get(configurations.size() - 1)
                         .getAsJsonObject()
@@ -286,8 +286,8 @@ class BuildMojoScratchTest {
                 "project home is the canonical config/projects/<name> folder");
         // the GUI was launched with -j <name> so HopGuiStartProjectLoad enables the project
         assertTrue(
-                logLines.stream().anyMatch(line -> line.contains("-j ORA_SYNC_HOP")),
-                "the GUI launcher must receive -j ORA_SYNC_HOP, got: " + logLines);
+                logLines.stream().anyMatch(line -> line.contains("-j DEMO_INVENTORY")),
+                "the GUI launcher must receive -j DEMO_INVENTORY, got: " + logLines);
         assertTrue(
                 logLines.stream().anyMatch(line -> line.contains("[hop] gui-ok")),
                 "the fake GUI must have run, got: " + logLines);

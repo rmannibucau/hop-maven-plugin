@@ -131,17 +131,17 @@ override it. The index metadata is carried by document attributes:
 
 [source,asciidoc]
 ----
-= T_SYNC_LOAD
-:hop-index-role: Phase 2 : extraction partitionnee source.
+= LOAD_INVENTORY
+:hop-index-role: Charge les donnees de stock.
 :hop-index-order: 7
 
-T_SYNC_LOAD est la phase 2 de l'archivage (la copie des donnees de la partition).
+LOAD_INVENTORY charge les donnees de stock.
 
 == Script de lancement
 
 [source,bash]
 .....
-hop-run.sh -f utilities/oracle_sync/T_SYNC_LOAD.hpl -r local
+hop-run.sh -f jobs/inventory/LOAD_INVENTORY.hpl -r local
 .....
 
 == Voir aussi
@@ -249,7 +249,7 @@ on top and executes a pipeline or workflow via `hop-run.sh`/`hop-run.bat`:
     <pipeline>my-pipeline.hpl</pipeline>
     <runConfig>local</runConfig>
     <parameters>
-      <pc.env>LOCAL</pc.env>
+      <demo.env>LOCAL</demo.env>
     </parameters>
   </configuration>
 </execution>

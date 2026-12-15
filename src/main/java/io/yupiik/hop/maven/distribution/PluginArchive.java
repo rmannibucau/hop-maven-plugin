@@ -22,11 +22,13 @@ import com.google.gson.Strictness;
 import io.yupiik.hop.maven.resolve.Coordinates;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -34,14 +36,16 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /** Installs archives without loading any of their classes. */
-final class PluginArchive {
+public final class PluginArchive {
     private static final String MANIFEST = "plugin-manifest.json";
     private static final Pattern FILE_SIZE = Pattern.compile("[0-9]+");
     private static final Pattern SHA_256 = Pattern.compile("[0-9a-fA-F]{64}");
@@ -53,9 +57,28 @@ final class PluginArchive {
     /** @return false for an opaque ZIP that did not opt in to extraction. */
     static boolean install(Path source, Path root, Coordinates coordinates, String output, boolean inline)
             throws IOException {
+        // Only a typed ZIP opts in automatically; JARs are opened only for explicit extraction.
+        return install(
+                source, root, coordinates, output, inline, "zip".equals(coordinates.type()), Function.identity());
+    }
+
+    /** Installs mapped ZIP files, validating any manifest even when the mapper returns null to omit a file. */
+    public static void installMapped(Path source, Path root, Coordinates coordinates, Function<Path, Path> mapper)
+            throws IOException {
+        install(source, root, coordinates, null, true, true, mapper);
+    }
+
+    private static boolean install(
+            Path source,
+            Path root,
+            Coordinates coordinates,
+            String output,
+            boolean inline,
+            boolean detectManifest,
+            Function<Path, Path> mapper)
+            throws IOException {
         try (var zip = new ZipFile(source.toFile())) {
-            // Only a typed ZIP opts in automatically; JARs are opened only for explicit extraction.
-            var manifests = "zip".equals(coordinates.type())
+            var manifests = detectManifest
                     ? zip.stream()
                             .filter(e -> !e.isDirectory() && hasManifestName(e))
                             .toList()
@@ -88,10 +111,20 @@ final class PluginArchive {
                     entries.put(path, entry);
                 }
             }
+            var checkedDirectories = new HashSet<Path>();
+            for (var path : all) {
+                for (var parent = path.getParent();
+                        parent != null && checkedDirectories.add(parent);
+                        parent = parent.getParent()) {
+                    if (entries.containsKey(parent)) {
+                        throw new IOException("Archive file is also a parent directory: " + parent);
+                    }
+                }
+            }
             var checks = manifests.isEmpty()
                     ? Map.<Path, FileCheck>of()
                     : manifest(zip, manifests.getFirst(), coordinates, entries);
-            extract(zip, root, entries, checks);
+            extract(zip, root.toAbsolutePath().normalize(), entries, checks, mapper);
             return true;
         } catch (IOException e) {
             throw new IOException("Cannot install " + coordinates + ": " + e.getMessage(), e);
@@ -161,44 +194,34 @@ final class PluginArchive {
         return value.getAsString();
     }
 
-    private static void extract(ZipFile zip, Path root, Map<Path, ZipEntry> entries, Map<Path, FileCheck> checks)
+    private static void extract(
+            ZipFile zip,
+            Path root,
+            Map<Path, ZipEntry> entries,
+            Map<Path, FileCheck> checks,
+            Function<Path, Path> mapper)
             throws IOException {
         // Stage outside the distro: a malformed archive must not leave a partial install behind.
         try (var stage = new Staging(root)) {
+            var destinations = new LinkedHashSet<Path>();
             for (var item : entries.entrySet()) {
                 var path = item.getKey();
-                var staged = stage.path.resolve(path);
-                Files.createDirectories(staged.getParent());
-                var check = checks.get(path);
-                var digest = sha256();
-                try (var in = new DigestInputStream(zip.getInputStream(item.getValue()), digest)) {
-                    // Manifested files may not expand beyond their declared size.
-                    if (check == null) {
-                        Files.copy(in, staged);
-                    } else {
-                        try (var out = Files.newOutputStream(staged)) {
-                            var remaining = check.size();
-                            var buffer = new byte[8192];
-                            while (remaining > 0) {
-                                var read = in.read(buffer, 0, (int) Math.min(remaining, buffer.length));
-                                if (read < 0) {
-                                    break;
-                                }
-                                out.write(buffer, 0, read);
-                                remaining -= read;
-                            }
-                            if (remaining != 0
-                                    || in.read() != -1
-                                    || !check.sha256()
-                                            .equalsIgnoreCase(HexFormat.of().formatHex(digest.digest()))) {
-                                throw new IOException("Size or SHA-256 mismatch for " + path);
-                            }
-                        }
+                var target = mapper.apply(path);
+                Path staged = null;
+                if (target != null) {
+                    target = relative(target.toString());
+                    if (!destinations.add(target)) {
+                        throw new IOException("Duplicate plugin output path: " + target);
                     }
+                    staged = stage.path.resolve(target);
+                    Files.createDirectories(staged.getParent());
                 }
-                checkDestination(root, path, staged);
+                stageEntry(zip, item.getValue(), path, checks.get(path), staged);
+                if (target != null) {
+                    checkDestination(root, target, staged);
+                }
             }
-            for (var path : entries.keySet()) {
+            for (var path : destinations) {
                 copy(root, path, stage.path.resolve(path));
                 if (path.toString().endsWith(".sh")) {
                     root.resolve(path).toFile().setExecutable(true, false);
@@ -223,23 +246,64 @@ final class PluginArchive {
         }
     }
 
+    private static void stageEntry(ZipFile zip, ZipEntry entry, Path path, FileCheck check, Path staged)
+            throws IOException {
+        if (check == null) {
+            if (staged != null) {
+                try (var in = zip.getInputStream(entry)) {
+                    Files.copy(in, staged);
+                }
+            }
+            return;
+        }
+        var digest = sha256();
+        try (var in = new DigestInputStream(zip.getInputStream(entry), digest);
+                var out = staged == null
+                        ? OutputStream.nullOutputStream()
+                        : Files.newOutputStream(staged, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            // Manifested files may not expand beyond their declared size.
+            var remaining = check.size();
+            var buffer = new byte[8192];
+            while (remaining > 0) {
+                var read = in.read(buffer, 0, (int) Math.min(remaining, buffer.length));
+                if (read < 0) {
+                    break;
+                }
+                out.write(buffer, 0, read);
+                remaining -= read;
+            }
+            if (remaining != 0
+                    || in.read() != -1
+                    || !check.sha256().equalsIgnoreCase(HexFormat.of().formatHex(digest.digest()))) {
+                throw new IOException("Size or SHA-256 mismatch for " + path);
+            }
+        }
+    }
+
     static Path checkDestination(Path root, Path path, Path source) throws IOException {
         var dest = root.resolve(path);
         // Check the distro root, its existing ancestors, and every component below it.
         var absolute = dest.toAbsolutePath().normalize();
-        for (var part = absolute; part != null; part = part.getParent()) {
-            if (Files.isSymbolicLink(part)) {
-                throw new IOException("Symbolic link in plugin output path: " + part);
-            }
-            if (!part.equals(absolute) && Files.exists(part) && !Files.isDirectory(part)) {
-                throw new IOException("Not a directory in plugin output path: " + part);
-            }
+        checkDirectories(absolute.getParent());
+        if (Files.isSymbolicLink(absolute)) {
+            throw new IOException("Symbolic link in plugin output path: " + absolute);
         }
         if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)
                 && (!Files.isRegularFile(dest) || Files.mismatch(source, dest) != -1)) {
             throw new IOException("Plugin file conflicts with existing distribution file: " + path);
         }
         return dest;
+    }
+
+    private static void checkDirectories(Path directory) throws IOException {
+        for (var part = directory; part != null; part = part.getParent()) {
+            if (Files.isSymbolicLink(part)) {
+                throw new IOException("Symbolic link in plugin output path: " + part);
+            }
+            if (Files.exists(part) && !Files.isDirectory(part)) {
+                throw new IOException("Not a directory in plugin output path: " + part);
+            }
+        }
     }
 
     static void copy(Path root, Path path, Path source) throws IOException {
@@ -264,7 +328,8 @@ final class PluginArchive {
         private final Path path;
 
         private Staging(Path root) throws IOException {
-            var parent = root.toAbsolutePath().normalize().getParent();
+            var parent = root.getParent() == null ? root : root.getParent();
+            checkDirectories(parent);
             Files.createDirectories(parent);
             path = Files.createTempDirectory(parent, "hop-plugin-");
         }

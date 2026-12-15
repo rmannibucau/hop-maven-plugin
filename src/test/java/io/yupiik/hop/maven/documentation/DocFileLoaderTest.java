@@ -32,23 +32,23 @@ class DocFileLoaderTest {
 
     @Test
     void parsesAsciiDocAttributesAndBodyIntoEnrichment() throws Exception {
-        final var adoc = tmp.resolve("T_SYNC_LOAD.adoc");
+        final var adoc = tmp.resolve("LOAD_INVENTORY.adoc");
         Files.writeString(adoc, """
-                = T_SYNC_LOAD
-                :hop-index-role: Phase 2 : extraction partitionnee source.
+                = LOAD_INVENTORY
+                :hop-index-role: Charge les donnees de stock.
                 :hop-index-order: 7
-                :hop-diagram-reference: diagrams/utilities/oracle_sync/T_SYNC_LOAD.svg
+                :hop-diagram-reference: diagrams/jobs/inventory/LOAD_INVENTORY.svg
 
-                `T_SYNC_LOAD` est la phase 2 de l'archivage (en francais : la copie des donnees de la partition).
+                `LOAD_INVENTORY` charge les donnees de stock.
 
-                Il extrait la partition source et la charge cote cible.
+                Il lit le catalogue et met a jour le stock.
 
                 == Script de lancement
 
                 [source,bash]
                 ----
-                hop-run.sh -f utilities/oracle_sync/T_SYNC_LOAD.hpl \\
-                  -r local -p ORA_SYNC_HOP -e local
+                hop-run.sh -f jobs/inventory/LOAD_INVENTORY.hpl \\
+                  -r local -p DEMO_INVENTORY -e local
                 ----
 
                 == Voir aussi
@@ -57,9 +57,9 @@ class DocFileLoaderTest {
                 """);
 
         final var subject = new DocSubject(
-                "T_SYNC_LOAD",
+                "LOAD_INVENTORY",
                 DocSubject.Kind.PIPELINE,
-                "utilities/oracle_sync/T_SYNC_LOAD.hpl",
+                "jobs/inventory/LOAD_INVENTORY.hpl",
                 "",
                 "",
                 java.util.List.of(),
@@ -67,20 +67,20 @@ class DocFileLoaderTest {
                 java.util.List.of());
         final var enrichment = new DocFileLoader(tmp.toAbsolutePath().normalize()).load(subject);
 
-        assertEquals("Phase 2 : extraction partitionnee source.", enrichment.getIndexRole());
+        assertEquals("Charge les donnees de stock.", enrichment.getIndexRole());
         assertEquals(7, enrichment.getIndexOrder());
-        assertEquals("diagrams/utilities/oracle_sync/T_SYNC_LOAD.svg", enrichment.getDiagramReference());
+        assertEquals("diagrams/jobs/inventory/LOAD_INVENTORY.svg", enrichment.getDiagramReference());
         assertTrue(
-                enrichment.getOverview().contains("`T_SYNC_LOAD` est la phase 2 de l'archivage"),
+                enrichment.getOverview().contains("`LOAD_INVENTORY` charge les donnees de stock"),
                 "overview must contain the prose, got: " + enrichment.getOverview());
         assertTrue(
-                enrichment.getOverview().contains("Il extrait la partition source et la charge cote cible."),
+                enrichment.getOverview().contains("Il lit le catalogue et met a jour le stock."),
                 "overview must keep multiple paragraphs");
         assertTrue(
-                enrichment.getScript().contains("hop-run.sh -f utilities/oracle_sync/T_SYNC_LOAD.hpl"),
+                enrichment.getScript().contains("hop-run.sh -f jobs/inventory/LOAD_INVENTORY.hpl"),
                 "script must carry the bash block, got: " + enrichment.getScript());
         assertTrue(
-                enrichment.getScript().contains("-r local -p ORA_SYNC_HOP -e local"),
+                enrichment.getScript().contains("-r local -p DEMO_INVENTORY -e local"),
                 "script must keep continuation lines");
         final var extra = enrichment.getExtraSections().get(0);
         assertEquals("Voir aussi", extra.getTitle());
